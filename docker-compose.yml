@@ -1,0 +1,73 @@
+services:
+  catalog-service:
+    build: ./catalog-service
+    ports: ["8084:8084"]
+    environment:
+      CATALOG_DB_PASSWORD: 
+    volumes: [catalog-data:/app/data]
+    healthcheck:
+      test: ["CMD-SHELL","wget -qO- http://localhost:8084/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  hotel-service:
+    build: ./hotel-service
+    ports: ["8082:8082"]
+    environment:
+      SERVICE_API_KEY: 
+      HOTEL_DB_PASSWORD: 
+    volumes: [hotel-data:/app/data]
+    healthcheck:
+      test: ["CMD-SHELL","wget -qO- http://localhost:8082/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  flight-service:
+    build: ./flight-service
+    ports: ["8083:8083"]
+    environment:
+      SERVICE_API_KEY: 
+      FLIGHT_DB_PASSWORD: 
+    volumes: [flight-data:/app/data]
+    healthcheck:
+      test: ["CMD-SHELL","wget -qO- http://localhost:8083/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  payment-service:
+    build: ./payment-service
+    ports: ["8081:8081"]
+    environment:
+      SERVICE_API_KEY: 
+      PAYMENT_DB_PASSWORD: 
+    volumes: [payment-data:/app/data]
+    healthcheck:
+      test: ["CMD-SHELL","wget -qO- http://localhost:8081/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  booking-service:
+    build: ./booking-service
+    ports: ["8080:8080"]
+    environment:
+      SERVICE_API_KEY: 
+      BOOKING_DB_PASSWORD: 
+      HOTEL_SERVICE_URL: http://hotel-service:8082
+      FLIGHT_SERVICE_URL: http://flight-service:8083
+      PAYMENT_SERVICE_URL: http://payment-service:8081
+    volumes: [booking-data:/app/data]
+    depends_on:
+      hotel-service: { condition: service_healthy }
+      flight-service: { condition: service_healthy }
+      payment-service: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL","wget -qO- http://localhost:8080/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+volumes:
+  catalog-data: {}
+  hotel-data: {}
+  flight-data: {}
+  payment-data: {}
+  booking-data: {}
