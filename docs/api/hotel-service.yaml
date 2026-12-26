@@ -1,5 +1,343 @@
-openapi: 3.0.0
+openapi: 3.0.3
 info:
-  title: hotel service
-  version: 1.0.0
-paths: {}
+  title: Hotel Service API
+  version: 2.0.0
+  description: >
+    Microservice hôtelier : CRUD chambres (V1) et blocages temporaires/confirmations/annulations
+    pour la Saga (V2), protégé par X-Service-Key.
+servers:
+  - url: http://localhost:8082
+    description: Serveur local / Docker Compose
+security:
+  - serviceKey: []
+paths:
+  /api/chambres:
+    post:
+      summary: Ajouter une chambre
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChambreRequest'
+      responses:
+        '201':
+          description: Chambre créée
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChambreResponse'
+        '400':
+          description: Données invalides
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '401':
+          description: Clé X-Service-Key absente ou invalide
+    get:
+      summary: Lister toutes les chambres
+      responses:
+        '200':
+          description: Liste des chambres
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ChambreResponse'
+  /api/chambres/{id}:
+    get:
+      summary: Consulter une chambre par id
+      parameters:
+        - $ref: '#/components/parameters/NumericId'
+      responses:
+        '200':
+          description: Chambre trouvée
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChambreResponse'
+        '404':
+          description: Chambre introuvable
+    put:
+      summary: Modifier une chambre
+      parameters:
+        - $ref: '#/components/parameters/NumericId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChambreRequest'
+      responses:
+        '200':
+          description: Chambre modifiée
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChambreResponse'
+        '404':
+          description: Chambre introuvable
+    delete:
+      summary: Supprimer une chambre
+      parameters:
+        - $ref: '#/components/parameters/NumericId'
+      responses:
+        '204':
+          description: Chambre supprimée
+        '404':
+          description: Chambre introuvable
+  /api/hotel/blocages:
+    post:
+      summary: Bloquer des chambres avec expiration TTL
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BlocageRequest'
+      responses:
+        '201':
+          description: Blocage créé (BLOQUE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BlocageResponse'
+        '404':
+          description: Chambre introuvable
+        '409':
+          description: Requête concurrente en cours
+        '422':
+          description: Stock insuffisant ou refus simulé
+    get:
+      summary: Lister les blocages associés à une réservation
+      parameters:
+        - name: reservationId
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Liste des blocages
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BlocageResponse'
+  /api/hotel/blocages/{reference}:
+    get:
+      summary: Consulter un blocage hôtel par référence
+      parameters:
+        - $ref: '#/components/parameters/Reference'
+      responses:
+        '200':
+          description: Blocage trouvé
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BlocageResponse'
+        '404':
+          description: Blocage introuvable
+  /api/hotel/blocages/{reference}/confirmation:
+    post:
+      summary: Confirmer un blocage hôtel
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Reference'
+      responses:
+        '200':
+          description: Blocage confirmé (CONFIRME)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BlocageResponse'
+        '422':
+          description: Blocage expiré ou transition interdite
+  /api/hotel/blocages/{reference}/annulation:
+    post:
+      summary: Annuler un blocage hôtel et restituer le stock
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Reference'
+      responses:
+        '200':
+          description: Blocage annulé (ANNULE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BlocageResponse'
+  /api/admin/simulation:
+    post:
+      summary: Configurer la simulation de panne (profil demo uniquement)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SimulationRequest'
+      responses:
+        '200':
+          description: Mode mis à jour
+  /api/admin/simulation/reset:
+    post:
+      summary: Réinitialiser la simulation en mode NORMAL (profil demo uniquement)
+      responses:
+        '200':
+          description: Mode réinitialisé
+  /actuator/health:
+    get:
+      summary: Sonde de santé Actuator
+      security: []
+      responses:
+        '200':
+          description: Service opérationnel
+components:
+  securitySchemes:
+    serviceKey:
+      type: apiKey
+      in: header
+      name: X-Service-Key
+  parameters:
+    NumericId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+    Reference:
+      name: reference
+      in: path
+      required: true
+      schema:
+        type: string
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+  schemas:
+    ChambreRequest:
+      type: object
+      required: [type, capacite, nombreDisponible]
+      properties:
+        type:
+          type: string
+          maxLength: 50
+          example: Double
+        capacite:
+          type: integer
+          minimum: 1
+          example: 2
+        nombreDisponible:
+          type: integer
+          minimum: 0
+          example: 5
+    ChambreResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        type:
+          type: string
+        capacite:
+          type: integer
+        nombreDisponible:
+          type: integer
+    BlocageRequest:
+      type: object
+      required: [reservationId, chambreId, nombreChambres, dateDebut, dateFin, voyageurs, prixTotal]
+      properties:
+        reservationId:
+          type: string
+        chambreId:
+          type: integer
+          format: int64
+        nombreChambres:
+          type: integer
+          minimum: 1
+        dateDebut:
+          type: string
+          format: date
+        dateFin:
+          type: string
+          format: date
+        voyageurs:
+          type: integer
+          minimum: 1
+        prixTotal:
+          type: number
+          minimum: 0
+    BlocageResponse:
+      type: object
+      properties:
+        reference:
+          type: string
+        reservationId:
+          type: string
+        chambreId:
+          type: integer
+          format: int64
+        nombreChambres:
+          type: integer
+        dateDebut:
+          type: string
+          format: date
+        dateFin:
+          type: string
+          format: date
+        voyageurs:
+          type: integer
+        prixTotal:
+          type: number
+        statut:
+          type: string
+          enum: [BLOQUE, CONFIRME, ANNULE, EXPIRE]
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+    SimulationRequest:
+      type: object
+      required: [mode]
+      properties:
+        mode:
+          type: string
+          enum: [NORMAL, REFUS, LENT, INDISPONIBLE, REPONSE_PERDUE]
+        latenceMs:
+          type: integer
+          format: int64
+          default: 3000
+    ProblemDetail:
+      type: object
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+        path:
+          type: string
+        correlationId:
+          type: string
+        details:
+          type: object
+          additionalProperties:
+            type: string
