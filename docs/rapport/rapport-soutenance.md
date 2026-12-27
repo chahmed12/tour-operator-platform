@@ -51,7 +51,7 @@ Collection Postman V1 (CRUD de base) : [soa-microservices-v1.postman_collection.
 `booking-service` orchestre `hotel-service`, `flight-service` et `payment-service` via une saga persistée (`SagaOrchestrator`) :
 
 - **Étapes nominales** : `hotelHold` → `flightHold` → `paymentAuthorize` → `hotelConfirm` → `flightConfirm` → `paymentCapture` (point de non-retour) → `CONFIRMED`.
-- **Tolérance aux pannes (Resilience4j)** : décorateurs `TimeLimiter (interne) -> CircuitBreaker -> Retry (externe)` sur opérations idempotentes ; vérification par référence (`GET`) sans retry après timeout puis rejeu idempotent.
+- **Tolérance aux pannes (Resilience4j)** : décorateurs `TimeLimiter (interne) -> CircuitBreaker -> Retry (externe)` sur opérations idempotentes ; après un timeout, seconde tentative Resilience4j puis, si le résultat reste inconnu, vérification par référence (`GET`, sans retry) et rejeu idempotent.
 - **Compensation et annulation** : avant capture, compensation en ordre inverse (`payment -> flight -> hotel`) → `CANCELLED` ; après capture, annulation vol + hôtel puis remboursement paiement ; reprise automatique au redémarrage (`StartupRecovery`) et bascule en `INTERVENTION_REQUISE` si les tentatives échouent.
 - **Profil `demo`** : endpoints `/api/admin/simulation` pour injecter `NORMAL`, `REFUS`, `LENT`, `INDISPONIBLE`, `REPONSE_PERDUE`.
 
@@ -76,7 +76,7 @@ curl http://localhost:8080/actuator/health
 
 ## 8. Captures et preuves
 
-Les captures listées dans [docs/screenshots/README.md](../screenshots/README.md) sont à générer localement après démarrage de la pile Docker (Swagger UI, `/actuator/health`, traces saga réussie et compensée, `docker compose ps`).
+Les captures de [docs/screenshots/](../screenshots/README.md) montrent les 5 services `healthy` (`docker compose ps`), une saga réussie (`CONFIRMED`), une saga compensée après refus du paiement (`CANCELLED`) et le Swagger UI de `booking-service`.
 
 ## 9. Conclusion
 

@@ -2,6 +2,36 @@
 
 Captures réalisées sur `booking-service` (`http://localhost:8080/swagger-ui.html`) montrant l'orchestration asynchrone, la corrélation (`X-Correlation-Id`), l'idempotence (`Idempotency-Key`), la compensation (`statut: CANCELLED`) et l'historique `SagaEvent`.
 
+## Exécution complète (Docker Compose)
+
+### Les 5 services `healthy`
+
+![docker-compose-ps](docker-compose-ps.png)
+
+### Saga réussie : `CONFIRMED`
+
+![saga-confirmed](saga-confirmed.png)
+
+### Saga réussie : historique (1)
+
+![saga-confirmed-historique-1](saga-confirmed-historique-1.png)
+
+### Saga réussie : historique (2)
+
+![saga-confirmed-historique-2](saga-confirmed-historique-2.png)
+
+### Saga compensée : `CANCELLED`
+
+![saga-compensation](saga-compensation.png)
+
+### Saga compensée : historique (1)
+
+![saga-compensation-historique-1](saga-compensation-historique-1.png)
+
+### Saga compensée : historique (2)
+
+![saga-compensation-historique-2](saga-compensation-historique-2.png)
+
 ## 1. Vue d'ensemble des endpoints `booking-service` (Swagger UI)
 
 ![Endpoints ReservationController](swagger-booking-endpoints.png)
@@ -25,10 +55,3 @@ Réponse immédiate `202 Accepted`, en-tête `Location` et `x-correlation-id` :
 ## 5. Reprise manuelle de la saga (`POST /api/reservations/{id}/reprendre`)
 
 ![Reprise manuelle saga](booking-resume-200.png)
-
----
-
-### Captures complémentaires optionnelles (si besoin pour la soutenance)
-- `docker-compose-ps.png` : sortie de `docker compose ps` (5 services `healthy`)
-- `swagger-suppliers.png` : Swagger UI des services `payment` (`8081`), `hotel` (`8082`), `flight` (`8083`), `catalog` (`8084`)
-- `saga-confirmed.png` : réponse `GET /api/reservations/{id}` avec `statut: CONFIRMED`

@@ -162,6 +162,6 @@ classDiagram
 
 ## Interprétation
 
-- **Entity ≠ DTO** : les contrôleurs ne manipulent que des DTO (`*Request`, `*Response`, `AcceptedResponse`, `PageResponse`), jamais les entités JPA directement.
+- **Entity ≠ DTO** : les API exposent des DTO (`*Request`, `*Response`, `AcceptedResponse`, `PageResponse`), jamais les entités JPA. Dans les services fournisseurs, les contrôleurs ne manipulent pas les entités ; `ReservationController` (`booking`) manipule en revanche directement l'entité `Reservation`.
 - **Protection concurrence** : `@Version` sur `Reservation`, `Sejour`, `Compte`, `Chambre`, `Vol` et requêtes atomiques JPQL pour la réservation de stock/solde.
 - **Cloisonnement strict** : les relations inter-services (`sejourId`, `chambreId`, `volId`, `compteNumero`, `reservationId`) sont uniquement des références métier/identifiants, sans clé étrangère inter-bases.

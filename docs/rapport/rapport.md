@@ -9,7 +9,7 @@
 Ce projet a été réalisé dans un cadre universitaire pour concevoir et faire évoluer une architecture de **microservices REST indépendants** :
 
 - **V1 (base initiale)** : 3 microservices CRUD autonomes (`payment-service`, `hotel-service`, `flight-service`) avec une table par service.
-- **V2 (évolution Tour Operator, branche `v2`)** : passage à **5 microservices** avec ajout de `catalog-service` et `booking-service`, persistance H2 fichier, gestion des blocages/autorisations avec concurrence et expiration, orchestration **Saga** avec compensation, **Resilience4j**, idempotence persistée, format d'erreur **RFC 9457 `ProblemDetail`**, sécurité (`Basic Auth` + `X-Service-Key`) et **Docker Compose**.
+- **V2 (évolution Tour Operator)** : passage à **5 microservices** avec ajout de `catalog-service` et `booking-service`, persistance H2 fichier, gestion des blocages/autorisations avec concurrence et expiration, orchestration **Saga** avec compensation, **Resilience4j**, idempotence persistée, format d'erreur **RFC 9457 `ProblemDetail`**, sécurité (`Basic Auth` + `X-Service-Key`) et **Docker Compose**.
 
 ## 2. Objectifs
 
@@ -93,7 +93,7 @@ Les diagrammes Mermaid sont dans `docs/uml/` :
 
 - **Saga orchestrée (`SagaOrchestrator`)** : `hotelHold -> flightHold -> paymentAuthorize -> hotelConfirm -> flightConfirm -> paymentCapture (point de non-retour) -> CONFIRMED`. Avant capture, toute erreur ou annulation compense en ordre inverse (`payment -> flight -> hotel`). Après capture, l'annulation annule vol + hôtel puis rembourse le paiement.
 - **Reprise & convergence** : `StartupRecovery` relance au démarrage les sagas restées dans un état non terminal (`PENDING`..`COMPENSATING`). Au-delà de `app.saga.compensation-max-attempts` (3), la réservation passe en `INTERVENTION_REQUISE`.
-- **Résilience (`SupplierClient`)** : décorateurs `TimeLimiter -> CircuitBreaker -> Retry` ; en cas de timeout (`ResultatInconnuException`), vérification par référence (`GET`) sans retry puis rejeu avec la même `Idempotency-Key`.
+- **Résilience (`SupplierClient`)** : décorateurs `TimeLimiter -> CircuitBreaker -> Retry` ; en cas de timeout (`ResultatInconnuException`), seconde tentative Resilience4j puis, si le résultat reste inconnu, vérification par référence (`GET`) sans retry puis rejeu avec la même `Idempotency-Key`.
 - **Erreurs RFC 9457 (`ProblemDetail`)** : `GlobalExceptionHandler` retourne `application/problem+json` avec `timestamp`, `path`, `correlationId` et `details` (validation), sans jamais exposer `ex.getMessage()` sur les erreurs `500`.
 
 Exemple de réponse d'erreur RFC 9457 :

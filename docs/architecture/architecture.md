@@ -51,8 +51,8 @@ Ce document synthétise les choix d'architecture de la plateforme V2. Les diagra
 | Données ou en-têtes invalides | `400 Bad Request` |
 | Authentification ou `X-Service-Key` absente / invalide | `401 Unauthorized` |
 | Ressource absente (ou appartenant à un autre client sur `booking`) | `404 Not Found` |
-| Doublon métier, verrouillage optimiste ou requête concurrente en cours | `409 Conflict` |
-| Règle métier rejetée (solde/stock insuffisant, transition interdite, corps idempotence différent) | `422 Unprocessable Entity` |
+| Doublon métier, verrouillage optimiste, requête concurrente, stock insuffisant ou blocage expiré (hôtel/vol) | `409 Conflict` |
+| Règle métier rejetée (solde insuffisant, transition interdite, refus fournisseur, corps idempotence différent) | `422 Unprocessable Entity` |
 | Fournisseur indisponible / résultat inconnu | `503 Service Unavailable` |
 | Erreur interne non gérée (message générique sans fuite de stack) | `500 Internal Server Error` |
 

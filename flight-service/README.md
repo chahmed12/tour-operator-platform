@@ -42,7 +42,7 @@ Tous les endpoints `/api/**` requièrent l'en-tête `X-Service-Key` (retourne `4
 | Méthode | URL | Description | Codes |
 |---|---|---|---|
 | `POST` | `/api/vol/blocages` | Bloquer des sièges (`Idempotency-Key` obligatoire) | `201`, `400`, `401`, `404`, `409`, `422` |
-| `POST` | `/api/vol/blocages/{reference}/confirmation` | Confirmer un blocage (`Idempotency-Key`) | `200`, `401`, `404`, `422` |
+| `POST` | `/api/vol/blocages/{reference}/confirmation` | Confirmer un blocage (`Idempotency-Key`) | `200`, `401`, `404`, `409`, `422` |
 | `POST` | `/api/vol/blocages/{reference}/annulation` | Annuler un blocage et libérer les sièges (`Idempotency-Key`) | `200`, `401`, `404`, `422` |
 | `GET` | `/api/vol/blocages/{reference}` | Consulter un blocage par référence | `200`, `401`, `404` |
 | `GET` | `/api/vol/blocages?reservationId=...` | Lister les blocages d'une réservation | `200`, `401` |

@@ -51,7 +51,7 @@ TimeLimiter (interne) -> CircuitBreaker -> Retry (externe)
 - **TimeLimiter** : `hotel` `1500ms`, `flight` `1500ms`, `payment` `2s`, `verification` `1s`.
 - **CircuitBreaker** : `slidingWindowSize=10`, `minimumNumberOfCalls=5`, `failureRateThreshold=50%`, `waitDurationInOpenState=10s`, `permittedNumberOfCallsInHalfOpenState=3`.
 - **Retry** : `maxAttempts=2`, `waitDuration=200ms`, backoff exponentiel `x2` + jitter (`0.5`), appliqué uniquement aux opérations idempotentes (avec `Idempotency-Key`) ; `verify()` n'utilise pas de retry.
-- En cas de timeout (`ResultatInconnuException`), `SagaOrchestrator` vérifie d'abord l'état par référence (`GET`) puis rejoue éventuellement la requête avec la même `Idempotency-Key`.
+- En cas de timeout (`ResultatInconnuException`), Resilience4j effectue d'abord sa seconde tentative avec la même `Idempotency-Key`. Si le résultat reste inconnu, `SagaOrchestrator` vérifie l'état par référence (`GET`) puis rejoue éventuellement la requête avec la même clé.
 
 ## 4. Idempotence et concurrence
 

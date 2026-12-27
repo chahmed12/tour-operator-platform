@@ -7,6 +7,7 @@
   - Anwar Ben Brahim
   - Yessine Adil
 - **Dépôt Git du projet** : `https://github.com/chahmed12/tour-operator-platform.git` (branche `main`)
+- **Date** : 2026-12-26
 
 ---
 
@@ -73,8 +74,10 @@ Chaque microservice expose Swagger UI (`/swagger-ui.html`) et `/v3/api-docs`, et
 | `400 Bad Request` | Requête invalide | Échec `@Valid`, JSON malformé, en-tête `Idempotency-Key` manquant |
 | `401 Unauthorized` | Non autorisé | En-tête `X-Service-Key` absent ou invalide (`ServiceKeyFilter`) |
 | `404 Not Found` | Ressource absente | `ResourceNotFoundException` (compte, chambre, vol, blocage ou autorisation inexistant) |
-| `409 Conflict` | Conflit | Doublon `numero` (`Compte`/`Vol`), `OptimisticLockingFailureException`, requête idempotente en cours |
-| `422 Unprocessable Entity` | Règle métier rejetée | Solde insuffisant, stock insuffisant, blocage expiré, transition interdite, `Idempotency-Key` avec corps différent |
+| `409 Conflict` | Conflit avec l'état courant | Doublon `numero` (`Compte`/`Vol`), verrou optimiste, requête idempotente en cours ; **hôtel/vol** : stock insuffisant, blocage expiré, blocage déjà existant pour la réservation |
+| `422 Unprocessable Entity` | Règle métier rejetée | Transition interdite, refus fournisseur (simulation `REFUS`), `Idempotency-Key` avec corps différent ; **paiement** : solde insuffisant, autorisation déjà existante |
+| `405 Method Not Allowed` | Méthode non supportée | Méthode HTTP non prévue sur la ressource |
+| `415 Unsupported Media Type` | Format refusé | `Content-Type` non supporté |
 | `503 Service Unavailable` | Service indisponible | Panne simulée `INDISPONIBLE` |
 | `500 Internal Server Error` | Erreur interne | Exception non gérée (corps générique RFC 9457 sans fuite de détail technique) |
 
@@ -143,7 +146,7 @@ stateDiagram-v2
     CANCEL_REQUESTED --> INTERVENTION_REQUISE
 ```
 
-- **Avant `PAYMENT_CAPTURED`** : la compensation automatique en ordre inverse (`payment -> flight -> hotel`) garantit l'absence de ressources bloquées orphelines.
+- **Avant `PAYMENT_CAPTURED`** : les étapes dont le succès a été enregistré sont compensées en ordre inverse (`payment -> flight -> hotel`).
 - **Après `PAYMENT_CAPTURED` (point de non-retour)** : aucune compensation automatique à l'aveugle n'est exécutée ; en cas d'annulation client, le système annule vol + hôtel puis rembourse le paiement (`remboursement`). En cas d'ambiguïté après demande de capture, la réservation bascule en `INTERVENTION_REQUISE`.
 
 ### 4.3 Tolérance aux pannes (Resilience4j) & résolution des timeouts
@@ -157,22 +160,70 @@ TimeLimiter (interne) -> CircuitBreaker -> Retry (externe)
 - **TimeLimiter** : `1500ms` (`hotel`, `flight`), `2s` (`payment`), `1s` (`verification`).
 - **CircuitBreaker** : fenêtre glissante de `10` appels, `minimumNumberOfCalls=5`, seuil d'échec `50%`, état ouvert `10s`, `3` appels en half-open. Coupe rapidement les appels vers un fournisseur en panne.
 - **Retry** : `maxAttempts=2`, `waitDuration=200ms`, backoff exponentiel `x2` + jitter (`0.5`), limité aux opérations idempotentes (toutes dotées d'une `Idempotency-Key` déterministe par étape, ex. `<reservationId>:HOTEL_HOLD`).
-- **Gestion de l'incertitude réseau (`ResultatInconnuException`)** : si un appel expire (ex. mode `REPONSE_PERDUE` ou `LENT`), `SagaOrchestrator` exécute d'abord une vérification par référence (`GET` via `verify()` **sans retry**) ; si la ressource existe déjà dans l'état cible (`VERIFIE_OK`), la saga continue ; sinon elle rejoue l'appel avec exactement la même `Idempotency-Key` (`REJOUEE_OK`).
+- **Gestion de l'incertitude réseau (`ResultatInconnuException`)** : en cas d'expiration (ex. mode `REPONSE_PERDUE` ou `LENT`), Resilience4j effectue d'abord sa seconde tentative avec la même `Idempotency-Key`. Si le résultat reste inconnu, `SagaOrchestrator` vérifie la ressource par référence (`GET` via `verify()`, **sans retry**) ; si elle est dans l'état attendu (`VERIFIE_OK`), la saga continue ; sinon l'appel est rejoué avec la même clé (`REJOUEE_OK`).
 
 ### 4.4 Garanties, convergence et cohérence éventuelle
 
 - **Persistance durable + reprise au redémarrage** : chaque transition et événement (`SagaEvent`) est commité en base H2 fichier avant l'appel suivant. Au démarrage, `StartupRecovery` relance toutes les sagas laissées dans un état non terminal.
-- **Convergence bornée** : si une compensation échoue après `app.saga.compensation-max-attempts` (`3` tentatives), l'état passe à `COMPENSATION_FAILED` puis `INTERVENTION_REQUISE` (pas de boucle infinie), et `POST /api/reservations/{id}/reprendre` permet une reprise manuelle.
+- **Convergence bornée** : chaque compensation est tentée au plus `app.saga.compensation-max-attempts` (`3`) fois ; en cas d'échec, l'état passe à `COMPENSATION_FAILED` puis `INTERVENTION_REQUISE` (pas de boucle infinie). La réservation attend alors un traitement manuel chez les fournisseurs. `POST /api/reservations/{id}/reprendre` relance une saga restée dans un état intermédiaire, mais pas une saga en `INTERVENTION_REQUISE`.
 - **Annulation arrivée avant la demande d'origine (Tombstone)** : `POST /api/reservations/{id}/annulation` crée un marqueur `cancelRequested=true` si l'UUID n'existe pas encore, empêchant une création tardive (`422 ReservationAnnuleeAvantCreationException`).
 - **Cloisonnement client & sécurité** : HTTP Basic (`client-1`, `client-2`) ; un client ne peut consulter, modifier ou annuler que ses propres réservations (`404` sinon).
+
+### 4.5 Lecture avec le vocabulaire Saga
+
+| Notion | Application dans le projet |
+|---|---|
+| Transactions locales | Chaque service valide ses données dans sa propre base ; pas de 2PC |
+| Étapes compensables | Blocage hôtel, blocage vol, autorisation de paiement, puis confirmations (annulables avant la capture) |
+| Transaction pivot | Capture du paiement |
+| Après le pivot | Passage à `CONFIRMED` ; une annulation client suit un parcours dédié (vol, hôtel, remboursement) |
+| Isolation | Non garantie globalement ; les blocages avec TTL servent de réservation sémantique du stock |
+| Cohérence | Éventuelle : états intermédiaires visibles par `GET /api/reservations/{id}` |
+
+### 4.6 Limites connues
+
+- **Résultat resté inconnu pendant un blocage ou une autorisation** : la référence n'est enregistrée qu'après un succès, l'étape en cours n'est donc pas compensée. Un blocage hôtel/vol expire par TTL ; une autorisation de paiement, elle, n'a pas d'expiration et peut laisser des fonds réservés.
+- **Rejeu de l'annulation** : sur `POST /api/reservations/{id}/annulation`, un second appel avec la même `Idempotency-Key` renvoie `409` au lieu de la première réponse.
+- **`INTERVENTION_REQUISE`** : aucun endpoint ne permet actuellement d'en sortir.
+- **Montants** : `booking-service` reçoit `montantHotel` et `montantVol` du client et ne les vérifie pas auprès du devis de `catalog-service`.
 
 ---
 
 ## 5. Preuves et captures d'écran
 
-### 5.1 Captures d'exécution (`booking-service` Swagger UI)
+### 5.1 Exécution avec Docker Compose
 
-Les captures ci-dessous (conservées dans [docs/screenshots/](screenshots/README.md)) prouvent le fonctionnement bout-en-bout des endpoints de réservation, l'idempotence (`Idempotency-Key`), le suivi `X-Correlation-Id`, l'annulation et l'historique `SagaEvent` :
+Les cinq services démarrés et `healthy` :
+
+![docker compose ps](screenshots/docker-compose-ps.png)
+
+### 5.2 Saga nominale : réservation `CONFIRMED`
+
+Réservation `33333333-…` : statut `CONFIRMED` et références hôtel, vol et paiement renseignées.
+
+![Réservation confirmée](screenshots/saga-confirmed.png)
+
+L'historique `SagaEvent` montre les blocages, l'autorisation, les confirmations puis la capture (point de non-retour). Les séquences `\u00c3\u00a9` visibles sont un effet d'encodage de l'affichage dans le terminal Windows.
+
+![Historique : blocages et autorisation](screenshots/saga-confirmed-historique-1.png)
+
+![Historique : confirmations et capture](screenshots/saga-confirmed-historique-2.png)
+
+### 5.3 Saga en échec : refus du paiement et compensation
+
+Réservation `44444444-…` avec un montant supérieur au solde : réponse initiale `202` (`PENDING`), puis statut final `CANCELLED`.
+
+![Réservation annulée par compensation](screenshots/saga-compensation.png)
+
+Le paiement est refusé (`422`) après les blocages hôtel et vol. La saga annule alors le vol (`COMP_FLIGHT`) puis l'hôtel (`COMP_HOTEL`). Aucune autorisation n'ayant été créée, il n'y a pas de compensation de paiement.
+
+![Historique : refus du paiement](screenshots/saga-compensation-historique-1.png)
+
+![Historique : compensation](screenshots/saga-compensation-historique-2.png)
+
+### 5.4 Captures Swagger UI (`booking-service`)
+
+Les captures ci-dessous (conservées dans [docs/screenshots/](screenshots/README.md)) montrent les endpoints de réservation, la réponse `202`, l'en-tête `X-Correlation-Id`, l'annulation et l'historique `SagaEvent`. L'exemple consulté est une réservation terminée en `CANCELLED` sans référence fournisseur ; la reprise sur un tel état terminal ne relance aucune étape.
 
 - **Endpoints exposés dans Swagger UI** :
   ![Swagger UI booking-service](screenshots/swagger-booking-endpoints.png)
@@ -186,9 +237,9 @@ Les captures ci-dessous (conservées dans [docs/screenshots/](screenshots/README
 - **Reprise manuelle (`POST /api/reservations/{id}/reprendre`)** :
   ![Reprise manuelle](screenshots/booking-resume-200.png)
 
-### 5.2 Suites de tests automatisés
+### 5.5 Suites de tests automatisés
 
-Chaque service dispose de tests unitaires (Mockito), Web (MockMvc) et d'intégration (Spring Boot + H2 + WireMock pour `booking-service`), exécutés via `mvn test` (`146` méthodes `@Test` au total sur les 5 services).
+Les tests sont exécutables avec `mvn test` (`146` méthodes `@Test` au total sur les 5 services) : unitaires (Mockito) et Web (MockMvc) pour `payment`, `hotel` et `flight`, intégration (Spring Boot + H2) pour les 5 services, avec WireMock pour `booking-service`.
 
 ---
 
