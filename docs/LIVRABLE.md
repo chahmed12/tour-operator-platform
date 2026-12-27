@@ -7,7 +7,6 @@
   - Anwar Ben Brahim
   - Yessine Adil
 - **Dépôt Git du projet** : `https://github.com/chahmed12/tour-operator-platform.git` (branche `main`)
-- **Date** : 2026-12-26
 
 ---
 

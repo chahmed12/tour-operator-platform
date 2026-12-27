@@ -161,7 +161,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/BlocageResponse'
         '422':
-          description: Blocage expiré ou transition interdite
+          description: Transition interdite
+        '409':
+          description: Blocage expiré ou conflit
   /api/vol/blocages/{reference}/annulation:
     post:
       summary: Annuler un blocage vol et restituer les sièges
