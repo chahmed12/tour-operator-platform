@@ -16,6 +16,7 @@ services:
     environment:
       SERVICE_API_KEY: 
       HOTEL_DB_PASSWORD: 
+      SPRING_PROFILES_ACTIVE: demo
     volumes: [hotel-data:/app/data]
     healthcheck:
       test: ["CMD-SHELL","wget -qO- http://localhost:8082/actuator/health || exit 1"]
@@ -28,6 +29,7 @@ services:
     environment:
       SERVICE_API_KEY: 
       FLIGHT_DB_PASSWORD: 
+      SPRING_PROFILES_ACTIVE: demo
     volumes: [flight-data:/app/data]
     healthcheck:
       test: ["CMD-SHELL","wget -qO- http://localhost:8083/actuator/health || exit 1"]
@@ -40,6 +42,7 @@ services:
     environment:
       SERVICE_API_KEY: 
       PAYMENT_DB_PASSWORD: 
+      SPRING_PROFILES_ACTIVE: demo
     volumes: [payment-data:/app/data]
     healthcheck:
       test: ["CMD-SHELL","wget -qO- http://localhost:8081/actuator/health || exit 1"]
